@@ -1,7 +1,4 @@
-"""Beyond Deposits: savings simulator for Portuguese savers (Streamlit).
-
-Same calculations as the Colab notebook (strategy.py). Run locally:  streamlit run app.py
-"""
+"""Beyond Deposits: savings simulator for Portuguese households."""
 import altair as alt
 import numpy as np
 import pandas as pd
@@ -27,7 +24,7 @@ def get_results(target_vol, lookback, max_eq, cost, rebal):
                      cost_bps=cost, rebalance=rebal)
 
 
-# ----------------------------------------------------------------------------- inputs
+# Inputs
 with st.sidebar:
     st.header("Your savings")
     initial = st.number_input("Initial savings (€)", 0, 10_000_000, 10_000, step=1_000)
@@ -55,7 +52,7 @@ if end_year < start_year + horizon - 1:
     st.info(f"Data ends in {last_year}: horizon shortened to {end_year - start_year + 1} years.")
 W = R.loc[f"{start_year}-01":f"{end_year}-12"]
 
-# ----------------------------------------------------------------------------- your outcome
+# Outcome for the chosen period
 paths = pd.DataFrame({
     "Volatility-targeting portfolio": s.savings_path(W["Strategy"], initial, monthly),
     "Portuguese term deposits": s.savings_path(W["PT deposits"], initial, monthly),
@@ -92,7 +89,7 @@ st.markdown(f"**Along the way:** the worst temporary fall of your portfolio was 
             f"(equities only: {dd_eq.min():.1%}), and it lost value in **{(W['Strategy'] < 0).mean():.0%}** of months. "
             f"On average it held **{res['w_held'][s.EQUITY].loc[W.index].mean():.0%}** in equities.")
 
-# ----------------------------------------------------------------------------- all historical periods
+# All historical periods of the same length
 st.subheader(f"Is this typical? Every {horizon}-year period since 2011")
 ht = s.horizon_table(R, horizons=(horizon,), col="Strategy")
 if ht.empty:
@@ -108,7 +105,7 @@ else:
                f"(lump sum, no contributions). Median outcome: {h['Median cumulative return']:+.1%} for the portfolio vs "
                f"{h['Median cumulative, deposits']:+.1%} for term deposits.")
 
-# ----------------------------------------------------------------------------- risk ladder
+# Risk ladder
 st.subheader("How much risk is needed? (full sample 2011–2025)")
 rows = {}
 for tv in [0.02, 0.03, 0.05, 0.07, 0.10, 0.12]:
@@ -121,7 +118,7 @@ ladder = pd.DataFrame(rows).T
 ladder.index.name = "Risk level"
 st.dataframe(ladder.style.format("{:.1%}"), width="stretch")
 
-# ----------------------------------------------------------------------------- full performance table
+# Full performance statistics
 with st.expander("Full performance statistics (as in the prospectus)"):
     rf, infl = R["Cash (risk-free)"], R["Inflation"]
     tbl = pd.DataFrame({c: s.stats(R[c], rf, infl) for c in ["Strategy", "Fixed mix", "MSCI World", "PT deposits"]})
