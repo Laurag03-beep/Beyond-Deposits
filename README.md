@@ -2,7 +2,7 @@
 
 Streamlit companion to our 2270 Financial Modeling prospectus. A Portuguese saver enters an amount, an optional monthly contribution, a start year, a horizon and a **risk level**. The app shows how the savings would have evolved in a volatility-targeting portfolio compared with Portuguese term deposits, global equities and inflation.
 
-**Live app:** https://YOUR-APP.streamlit.app
+**Live app:** https://beyond-deposits.streamlit.app
 
 ## Strategy
 - Two UCITS ETFs in EUR: iShares Core MSCI World (`IWDA.AS`) and Xtrackers EUR Overnight Rate Swap (`XEON.DE`, €STR).
@@ -22,9 +22,5 @@ cd beyond-deposits
 pip install -r requirements.txt
 streamlit run app.py
 ```
-
-## Deploy on Streamlit Community Cloud
-1. Push `app.py`, `strategy.py`, `requirements.txt` and `README.md` to a public GitHub repository.
-2. Go to https://share.streamlit.io, sign in with GitHub, click **Create app**, choose the repo and set the main file to `app.py`. Click **Deploy**.
 
 *Educational project. Not investment advice. Returns before taxes; capital is not guaranteed.*
