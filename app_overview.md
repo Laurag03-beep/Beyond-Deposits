@@ -1,26 +1,27 @@
 # Beyond Deposits: savings simulator
 
-Streamlit companion to our 2270 Financial Modeling prospectus. A Portuguese saver enters an amount, an optional monthly contribution, a start year, a horizon and a **risk level**. The app shows how the savings would have evolved in a volatility-targeting portfolio compared with Portuguese term deposits, global equities and inflation.
+**2270 Financial Modeling – Group Assignment** · Group AI
 
 **Live app:** https://beyond-deposits.streamlit.app
 
+Interactive app to showcase our findings: A Portuguese household enters an initial amount, an optional monthly contribution, a start year, a horizon and a risk level. The app shows how those savings would have evolved in our volatility-targeting portfolio, compared with Portuguese term deposits, global equities and inflation.
+
 ## Strategy
-- Two UCITS ETFs in EUR: iShares Core MSCI World (`IWDA.AS`) and Xtrackers EUR Overnight Rate Swap (`XEON.DE`, €STR).
-- At each month-end: equity weight = min(target volatility / volatility of the last 63 daily equity returns, 100%); the rest is in cash. The weights are held for the next month, so there is no look-ahead.
-- Costs: turnover × 10 bp. Weights drift between rebalances.
+- Two euro UCITS ETFs: iShares Core MSCI World (`IWDA.AS`) and Xtrackers EUR Overnight Rate Swap (`XEON.DE`, €STR).
+- At each month-end, equity weight = min(target volatility / volatility of the last 63 daily equity returns, 100%); the rest is held in euro cash for the following month.
+- Transaction costs of 10 bp on traded value; weights drift between rebalancing dates.
 
-## Data (all via APIs, no data files)
-- Yahoo Finance (`yfinance`): daily ETF prices.
-- ECB Data Portal API: Portuguese new household term-deposit rate ≤1y (`MIR.M.PT.B.L22.F.R.A.2250.EUR.N`) and Portuguese HICP (`ICP.M.PT.N.000000.4.INX`).
+## Data
+- Yahoo Finance: daily ETF prices.
+- ECB Data Portal: Portuguese household term-deposit rate up to 1 year (`MIR.M.PT.B.L22.F.R.A.2250.EUR.N`) and Portuguese HICP (`ICP.M.PT.N.000000.4.INX`).
 
-With default settings the app reproduces the prospectus and the Colab notebook, because both use the same functions (`strategy.py`).
+## Files
+| File | Content |
+|---|---|
+| `app.py` | Streamlit interface |
+| `strategy.py` | Data, strategy, backtest and performance measures (same calculations as the notebook) |
+| `requirements.txt` | Python packages |
 
-## Run locally
-```bash
-git clone https://github.com/YOUR-USER/beyond-deposits.git
-cd beyond-deposits
-pip install -r requirements.txt
-streamlit run app.py
-```
+With default settings, the app reproduces the results in the prospectus and the notebook.
 
-*Educational project. Not investment advice. Returns before taxes; capital is not guaranteed.*
+*Educational project, not investment advice. Returns are before taxes; capital is not guaranteed.*
