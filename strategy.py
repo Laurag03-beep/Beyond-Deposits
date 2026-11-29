@@ -1,51 +1,42 @@
-"""Beyond Deposits: volatility-targeting portfolio for Portuguese savers.
-
-Shared by the Colab notebook and the Streamlit app, so both produce identical results.
-"""
+"""Beyond Deposits: volatility-targeting portfolio for Portuguese households."""
 import numpy as np
 import pandas as pd
 import yfinance as yf
 
-# =============================================================================
-# PARAMETERS
-# =============================================================================
-
-# Assets: two UCITS ETFs in euros that a Portuguese retail investor can buy.
-EQUITY = "IWDA.AS"   # iShares Core MSCI World UCITS ETF (Acc), Euronext Amsterdam: ~1,300 large companies in 23 developed countries
-CASH = "XEON.DE"     # Xtrackers II EUR Overnight Rate Swap UCITS ETF (Acc), Xetra: earns the ECB overnight rate (€STR) + 8.5 bp
+# Assets: euro UCITS ETFs that Portuguese households can buy through a standard broker
+EQUITY = "IWDA.AS"   # iShares Core MSCI World UCITS ETF (Acc)
+CASH = "XEON.DE"     # Xtrackers II EUR Overnight Rate Swap UCITS ETF (Acc), tracks €STR
 NAMES = {EQUITY: "Global equities (MSCI World ETF)", CASH: "Euro cash (€STR ETF)"}
 
-# Portuguese benchmarks from the ECB Data Portal (SDMX REST API, no key required).
+# Portuguese benchmarks (ECB Data Portal)
 ECB_API = "https://data-api.ecb.europa.eu/service/data"
-DEPOSIT_SERIES = ("MIR", "M.PT.B.L22.F.R.A.2250.EUR.N")  # rate on new household term deposits up to 1 year in Portugal, % per year
-HICP_SERIES = ("ICP", "M.PT.N.000000.4.INX")             # Portuguese harmonised consumer price index (inflation)
+DEPOSIT_SERIES = ("MIR", "M.PT.B.L22.F.R.A.2250.EUR.N")  # new household term deposits up to 1 year, % p.a.
+HICP_SERIES = ("ICP", "M.PT.N.000000.4.INX")             # harmonised consumer price index
 
-# Sample period.
-DATA_START = "2009-10-01"      # first price date downloaded (IWDA started trading in September 2009)
-BACKTEST_START = "2011-01-01"  # first month of reported returns; the earlier data feeds the volatility estimate
-BACKTEST_END = "2025-12-31"    # last month of reported returns
+# Sample (data before 2011 only feeds the first volatility estimate)
+DATA_START = "2009-10-01"
+BACKTEST_START = "2011-01-01"
+BACKTEST_END = "2025-12-31"
 
-# Allocation rule: equity weight = min(TARGET_VOL / estimated equity volatility, MAX_EQUITY).
-TARGET_VOL = 0.05     # risk level promised to the client: about ±5% portfolio movement in a typical year
-LOOKBACK_DAYS = 63    # daily returns used to estimate current equity volatility (about 3 months)
-MAX_EQUITY = 1.00     # maximum equity weight; 1.00 means the portfolio never borrows (no leverage)
-REBALANCE = "M"       # how often weights are reset: "M" monthly or "Q" quarterly
-COST_BPS = 10         # transaction cost per trade, in basis points of the amount traded
+# Allocation rule
+TARGET_VOL = 0.05     # target annual volatility
+LOOKBACK_DAYS = 63    # about 3 months of daily returns
+MAX_EQUITY = 1.00     # no leverage
+REBALANCE = "M"       # "M" monthly or "Q" quarterly
+COST_BPS = 10         # transaction cost per trade, bp of amount traded
 
 
-# =============================================================================
-# DATA
-# =============================================================================
+# --- Data ---
 
 def download_prices(start=DATA_START, end=BACKTEST_END):
-    """Daily ETF closing prices from Yahoo Finance, adjusted for splits and distributions."""
+    """Daily closing prices, adjusted for splits and distributions."""
     end = (pd.Timestamp(end) + pd.Timedelta(days=7)).strftime("%Y-%m-%d")
     px = yf.download([EQUITY, CASH], start=start, end=end, auto_adjust=True, progress=False)["Close"]
-    return px[[EQUITY, CASH]].sort_index().ffill(limit=5)  # fill single exchange holidays only
+    return px[[EQUITY, CASH]].sort_index().ffill(limit=5)
 
 
 def ecb_series(flow, key, start="2005-01"):
-    """Monthly series from the ECB Data Portal API, indexed by month-end."""
+    """Monthly ECB series indexed by month-end."""
     url = f"{ECB_API}/{flow}/{key}?format=csvdata&startPeriod={start}"
     df = pd.read_csv(url, usecols=["TIME_PERIOD", "OBS_VALUE"])
     idx = pd.to_datetime(df["TIME_PERIOD"]) + pd.offsets.MonthEnd(0)
@@ -53,23 +44,16 @@ def ecb_series(flow, key, start="2005-01"):
 
 
 def load_data(start=DATA_START, end=BACKTEST_END):
-    """All inputs: daily ETF prices, Portuguese deposit rate (% p.a.) and HICP index."""
     return {"prices": download_prices(start, end),
             "deposit_rate": ecb_series(*DEPOSIT_SERIES).rename("deposit_rate"),
             "hicp": ecb_series(*HICP_SERIES).rename("hicp")}
 
 
-# =============================================================================
-# STRATEGY AND BACKTEST
-# =============================================================================
+# --- Strategy and backtest ---
 
 def vol_target_weights(eq_px, target_vol=TARGET_VOL, lookback_days=LOOKBACK_DAYS,
                        max_equity=MAX_EQUITY, rebalance=REBALANCE):
-    """Target weights on each rebalancing date, using only prices up to that date.
-
-    sigma = annualised standard deviation of the last `lookback_days` daily equity returns
-    w_equity = min(target_vol / sigma, max_equity), w_cash = 1 - w_equity
-    """
+    """Target weights on each rebalancing date: w_equity = min(target_vol / sigma, max_equity)."""
     sigma = eq_px.pct_change().rolling(lookback_days, min_periods=lookback_days).std() * np.sqrt(252)
     freq = "ME" if rebalance == "M" else "QE"
     sigma = sigma.resample(freq).last().dropna()
@@ -78,19 +62,15 @@ def vol_target_weights(eq_px, target_vol=TARGET_VOL, lookback_days=LOOKBACK_DAYS
 
 
 def fixed_weights(dates, w_equity, rebalance=REBALANCE):
-    """Constant target weights on every rebalancing date (the fixed-mix benchmark)."""
+    """Constant target weights (fixed-mix benchmark)."""
     freq = "ME" if rebalance == "M" else "QE"
     reb_dates = pd.Series(1, index=dates).resample(freq).last().index
     return pd.DataFrame({EQUITY: w_equity, CASH: 1 - w_equity}, index=reb_dates)
 
 
 def backtest(asset_rets_m, target_w, cost_bps=COST_BPS, start=BACKTEST_START, end=BACKTEST_END):
-    """Monthly backtest without look-ahead.
-
-    Weights set at the end of month t-1 earn the returns of month t. Between rebalancing dates the
-    weights drift with prices. Cost = turnover x cost_bps, where turnover = sum |w_target - w_drifted|;
-    the first month buys the portfolio from cash (turnover = 1).
-    """
+    """Monthly backtest. Weights set at the end of month t-1 earn the returns of month t.
+    Cost = turnover x cost_bps, with turnover = sum |w_target - w_drifted|."""
     r = asset_rets_m.loc[start:end, target_w.columns]
     c = cost_bps / 1e4
     w_drift = pd.Series(0.0, index=target_w.columns)
@@ -116,17 +96,9 @@ def backtest(asset_rets_m, target_w, cost_bps=COST_BPS, start=BACKTEST_START, en
 def run_all(data, target_vol=TARGET_VOL, lookback_days=LOOKBACK_DAYS, max_equity=MAX_EQUITY,
             cost_bps=COST_BPS, rebalance=REBALANCE, start=BACKTEST_START, end=BACKTEST_END,
             fixed_equity=None):
-    """Run the strategy and build all benchmarks.
-
-    Returns a dict whose key `R` is the table of monthly returns:
-      Strategy          volatility-targeting portfolio, net of costs
-      Fixed mix         constant equity share, rebalanced on the same dates and with the same costs;
-                        by default equal to the strategy's average equity weight (same average risk)
-      MSCI World        equity ETF alone (buy and hold)
-      PT deposits       deposit rate published for month t-1, divided by 12 (known in advance)
-      Inflation         monthly change in the Portuguese HICP
-      Cash (risk-free)  €STR ETF, used as the risk-free rate
-    """
+    """Strategy and benchmarks. R holds monthly returns of: Strategy (net of costs), Fixed mix
+    (strategy's average equity share, same costs), MSCI World, PT deposits (previous month's rate / 12),
+    Inflation (PT HICP) and Cash (risk-free, €STR ETF)."""
     px = data["prices"]
     rets_m = px.resample("ME").last().pct_change()
     w_target, sigma = vol_target_weights(px[EQUITY], target_vol, lookback_days, max_equity, rebalance)
@@ -145,20 +117,15 @@ def run_all(data, target_vol=TARGET_VOL, lookback_days=LOOKBACK_DAYS, max_equity
                 fixed_equity=fixed_equity, rets_m=rets_m)
 
 
-# =============================================================================
-# PERFORMANCE MEASURES
-# =============================================================================
+# --- Performance measures ---
 
 def max_drawdown(r):
-    """Largest fall from a previous peak of the cumulative value."""
     wealth = (1 + r.dropna()).cumprod()
     wealth = pd.concat([pd.Series([1.0]), wealth.reset_index(drop=True)])
     return float((wealth / wealth.cummax() - 1).min())
 
 
 def stats(r, rf, infl):
-    """Stand-alone measures from monthly returns: mean x 12, volatility x sqrt(12),
-    Sharpe ratio = annualised mean excess return over euro cash / annualised std of excess returns."""
     df = pd.concat([r.rename("p"), rf.rename("rf"), infl.rename("pi")], axis=1).dropna()
     ex = df.p - df.rf
     yrs = len(df) / 12
@@ -176,9 +143,7 @@ def stats(r, rf, infl):
 
 
 def relative(rp, rb, rf):
-    """Measures relative to a benchmark. Alpha and beta from the OLS regression
-    (rp - rf) = alpha + beta (rb - rf) + e on monthly data; alpha x 12, beta not annualised.
-    Information ratio = annualised mean active return (rp - rb) / annualised tracking error."""
+    """OLS (rp - rf) = alpha + beta (rb - rf) + e; alpha annualised x12."""
     df = pd.concat([rp.rename("p"), rb.rename("b"), rf.rename("rf")], axis=1).dropna()
     y, x = df.p - df.rf, df.b - df.rf
     X = np.column_stack([np.ones(len(df)), x.values])
@@ -192,8 +157,7 @@ def relative(rp, rb, rf):
 
 
 def horizon_table(R, horizons=(1, 3, 5, 10), col="Strategy"):
-    """For every holding period of h years (one per start month): how often `col` beat
-    PT deposits and inflation, how often it lost money, and the worst and median outcomes."""
+    """Outcomes over every rolling holding period of h years."""
     rows = {}
     g = np.log1p(R)
     for h in horizons:
