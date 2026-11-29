@@ -253,9 +253,10 @@ ladder_txt = alt.Chart(lad).mark_text(dx=-10, dy=-12, fontWeight="bold", fontSiz
 ext_pts = alt.Chart(ext).mark_circle(size=110, opacity=1, stroke="white", strokeWidth=1.5).encode(
     x=xs, y=ys, color=alt.Color("Key:N", scale=alt.Scale(domain=["MSCI World", "PT deposits"],
                                                           range=[COL["MSCI World"], COL["PT deposits"]]), legend=None))
-ext_txt = alt.Chart(ext).mark_text(dy=-14, fontWeight="bold", fontSize=11).encode(
-    x=xs, y=ys, text="Name:N", color=alt.Color("Key:N", scale=alt.Scale(domain=["MSCI World", "PT deposits"],
-                                                                     range=[COL["MSCI World"], COL["PT deposits"]]), legend=None))
+ext_txt = alt.layer(*[
+    alt.Chart(ext[ext["Key"] == k]).mark_text(align=align, dx=dx, fontWeight="bold", fontSize=11, color=COL[k])
+    .encode(x=xs, y=ys, text="Name:N")
+    for k, align, dx in [("PT deposits", "left", 10), ("MSCI World", "right", -10)]])
 zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color="#b0b0b0").encode(y="y:Q")
 
 l2, r2 = st.columns([3, 2])
