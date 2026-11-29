@@ -72,9 +72,24 @@ def get_results(target_vol, lookback, max_eq, cost, rebal):
 
 st.title("Beyond Deposits")
 st.markdown("#### What if your savings had not stayed in a term deposit?")
-st.caption("Historical simulation of a volatility-targeting mix of a global equity ETF (MSCI World) and a euro cash "
-           "ETF (€STR), compared with Portuguese term deposits and inflation. Returns in EUR, before taxes and "
-           "broker fees. Past performance does not guarantee future results, and unlike deposits, capital is not guaranteed.")
+
+i1, i2, i3 = st.columns(3)
+i1.markdown("**The problem**  \n"
+            "Most Portuguese families keep their savings in term deposits because they feel safe. "
+            "But between 2011 and 2025 deposits paid less than inflation: prices rose faster than the interest, "
+            "so the same savings bought less every year.")
+i2.markdown("**Our proposal**  \n"
+            "A simple portfolio of two funds you can buy through any broker: one invested in large companies "
+            "around the world, and one that works like a euro savings account. Every month it adjusts how much is in "
+            "each, investing more when markets are calm and moving to cash when they are turbulent, so that the "
+            "ups and downs stay at the level you choose.")
+i3.markdown("**How to use this simulator**  \n"
+            "On the left, enter how much you would have saved, when you would have started and how much risk you "
+            "accept. The app shows what would have happened with real market data, compared with keeping the "
+            "money in term deposits.")
+st.caption("Historical simulation in EUR, before taxes and broker fees. Past performance does not guarantee future "
+           "results and, unlike deposits, the capital is not guaranteed. Educational project, not investment advice.")
+st.divider()
 
 # Inputs
 FIRST_YEAR, LAST_YEAR = 2011, 2025
@@ -139,9 +154,13 @@ st.altair_chart(style((lines + labels).properties(
 # How the portfolio behaved
 dd = pd.DataFrame({k: paths[NAME[k]] / paths[NAME[k]].cummax() - 1 for k in ["Strategy", "MSCI World"]})
 weights = res["w_held"][s.EQUITY].loc[W.index]
-st.markdown(f"**Along the way:** the worst temporary fall of your portfolio was **{dd['Strategy'].min():.1%}** "
-            f"(equities only: {dd['MSCI World'].min():.1%}), and it lost value in **{(W['Strategy'] < 0).mean():.0%}** "
-            f"of months. On average it held **{weights.mean():.0%}** in equities.")
+worst_12m = ((1 + W["Strategy"]).rolling(12).apply(np.prod, raw=True) - 1).min() if len(W) >= 12 else np.nan
+worst_12m_txt = f" and the worst 12 months **{worst_12m:+.1%}**" if pd.notna(worst_12m) else ""
+st.markdown(f"**Along the way:** unlike a deposit, the portfolio goes up and down. It lost value in about "
+            f"**{(W['Strategy'] < 0).mean():.0%}** of months, which is normal for any investment that holds shares "
+            f"(equities alone: {(W['MSCI World'] < 0).mean():.0%}). What matters is that the dips were small: the largest "
+            f"fall from a previous high was **{dd['Strategy'].min():.1%}**{worst_12m_txt}, compared with "
+            f"{dd['MSCI World'].min():.1%} for equities alone. On average it held **{weights.mean():.0%}** in equities.")
 
 left, right = st.columns(2)
 wdf = weights.rename("Equity share").rename_axis("Date").reset_index()
