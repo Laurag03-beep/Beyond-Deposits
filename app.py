@@ -12,7 +12,7 @@ st.set_page_config(page_title="Beyond Deposits: savings simulator", layout="wide
 COL = {"Strategy": "#C0A7C9", "Fixed mix": "#A1B3C4", "MSCI World": "#E39764",
        "PT deposits": "#A8B585", "Inflation": "#9C4C4C", "Neutral": "#555555", "Cash": "#DDE3EA"}
 NAME = {"Strategy": "Volatility targeting", "PT deposits": "Term deposits",
-        "MSCI World": "Equities only", "Inflation": "Keep up with inflation"}
+        "MSCI World": "MSCI World", "Inflation": "Keep up with inflation"}
 SERIES = list(NAME)
 COLOR_SCALE = alt.Scale(domain=[NAME[k] for k in SERIES], range=[COL[k] for k in SERIES])
 
@@ -101,7 +101,7 @@ with st.sidebar:
                             options=[0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.10, 0.12, 0.15],
                             value=s.TARGET_VOL, format_func=lambda v: f"{v:.0%}",
                             help="5% means the portfolio aims to move about ±5% in a typical year. "
-                                 "Global equities alone move about ±15%.")
+                                 "MSCI World alone moves about ±12%.")
     start_year = st.slider("Start investing in January of", FIRST_YEAR, LAST_YEAR, FIRST_YEAR)
     max_horizon = LAST_YEAR - start_year + 1
     horizon = st.slider("Investment horizon (years)", 1, max_horizon, max_horizon) if max_horizon > 1 else 1
@@ -127,7 +127,7 @@ st.subheader(f"Your result: {start_year}–{end_year}, €{invested:,.0f} invest
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("Volatility targeting", f"€{fin.iloc[0]:,.0f}", f"€{fin.iloc[0] - fin.iloc[1]:+,.0f} vs deposits")
 c2.metric("Term deposits", f"€{fin.iloc[1]:,.0f}")
-c3.metric("Equities only", f"€{fin.iloc[2]:,.0f}", f"€{fin.iloc[2] - fin.iloc[1]:+,.0f} vs deposits")
+c3.metric("MSCI World", f"€{fin.iloc[2]:,.0f}", f"€{fin.iloc[2] - fin.iloc[1]:+,.0f} vs deposits")
 c4.metric("Needed to keep purchasing power", f"€{fin.iloc[3]:,.0f}",
           f"prices rose {price_level - 1:.0%}", delta_color="off")
 
@@ -158,9 +158,9 @@ worst_12m = ((1 + W["Strategy"]).rolling(12).apply(np.prod, raw=True) - 1).min()
 worst_12m_txt = f" and the worst 12 months **{worst_12m:+.1%}**" if pd.notna(worst_12m) else ""
 st.markdown(f"**Along the way:** unlike a deposit, the portfolio goes up and down. It lost value in about "
             f"**{(W['Strategy'] < 0).mean():.0%}** of months, which is normal for any investment that holds shares "
-            f"(equities alone: {(W['MSCI World'] < 0).mean():.0%}). What matters is that the dips were small: the largest "
+            f"(MSCI World: {(W['MSCI World'] < 0).mean():.0%}). What matters is that the dips were small: the largest "
             f"fall from a previous high was **{dd['Strategy'].min():.1%}**{worst_12m_txt}, compared with "
-            f"{dd['MSCI World'].min():.1%} for equities alone. On average it held **{weights.mean():.0%}** in equities.")
+            f"{dd['MSCI World'].min():.1%} for MSCI World. On average it held **{weights.mean():.0%}** in equities.")
 
 left, right = st.columns(2)
 wdf = weights.rename("Equity share").rename_axis("Date").reset_index()
@@ -188,11 +188,10 @@ dd_chart = alt.Chart(ddl).mark_area(opacity=0.35, line={"strokeWidth": 1.8}).enc
 right.altair_chart(style(dd_chart.properties(title="Falls from the previous peak"), height=260), width="stretch")
 
 # All historical periods
-st.subheader(f"Is this typical? Every {horizon}-year period since 2011")
+# Shown only when the chosen horizon fits at least two windows in the sample (not for a 15-year horizon)
 ht = s.horizon_table(R, horizons=(horizon,), col="Strategy")
-if ht.empty:
-    st.write("Not enough data for this horizon.")
-else:
+if not ht.empty and ht.iloc[0]["Holding periods"] >= 2:
+    st.subheader(f"Is this typical? Every {horizon}-year period since 2011")
     h = ht.iloc[0]
     d1, d2, d3, d4 = st.columns(4)
     d1.metric("Periods that beat term deposits", f"{h['Beat PT deposits']:.0%}")
@@ -237,7 +236,7 @@ ladder = pd.DataFrame(rows).T
 ladder.index.name = "Risk level"
 
 lad = ladder.reset_index().assign(Fall=lambda d: -d["Max drawdown"], Selected=lambda d: d["Risk level"] == f"{risk:.0%}")
-ext = pd.DataFrame([{"Name": NAME[k] if k != "MSCI World" else "MSCI World", "Key": k,
+ext = pd.DataFrame([{"Name": NAME[k], "Key": k,
                      "Fall": -s.max_drawdown(R[k]),
                      "Real return per year": s.stats(R[k], R["Cash (risk-free)"], R["Inflation"])["Real CAGR (after PT inflation)"]}
                     for k in ["MSCI World", "PT deposits"]])
@@ -271,14 +270,14 @@ with st.expander("Full performance statistics (as in the prospectus)"):
     tbl = pd.DataFrame({c: s.stats(R[c], rf, infl) for c in ["Strategy", "Fixed mix", "MSCI World", "PT deposits"]})
     rel = pd.DataFrame({"vs Fixed mix": s.relative(R["Strategy"], R["Fixed mix"], rf),
                         "vs MSCI World": s.relative(R["Strategy"], R["MSCI World"], rf)})
-    names = {"Strategy": "Volatility targeting", "Fixed mix": "Fixed mix", "MSCI World": "Equities only",
+    names = {"Strategy": "Volatility targeting", "Fixed mix": "Fixed mix", "MSCI World": "MSCI World",
              "PT deposits": "Term deposits"}
     colors = {names[k]: COL[k] for k in names}
     st.markdown("**Stand-alone performance**")
     st.markdown(html_table(tbl.rename(columns=names), colors, {"Sharpe ratio": "{:.2f}"}, "{:.2%}"), unsafe_allow_html=True)
     st.markdown("**Volatility targeting relative to benchmarks**")
-    rel_cols = {"vs Fixed mix": "vs Fixed mix", "vs MSCI World": "vs Equities only"}
-    st.markdown(html_table(rel.rename(columns=rel_cols), {"vs Fixed mix": COL["Fixed mix"], "vs Equities only": COL["MSCI World"]},
+    rel_cols = {"vs Fixed mix": "vs Fixed mix", "vs MSCI World": "vs MSCI World"}
+    st.markdown(html_table(rel.rename(columns=rel_cols), {"vs Fixed mix": COL["Fixed mix"], "vs MSCI World": COL["MSCI World"]},
                            {"Alpha t-stat": "{:.2f}", "Beta": "{:.2f}", "Information ratio": "{:.2f}"}, "{:.2%}"), unsafe_allow_html=True)
     st.caption(f"Fixed mix = constant {res['fixed_equity']:.0%} equities (the strategy's average). Means ×12, volatility ×√12, "
                "Sharpe vs euro cash (€STR ETF), beta not annualised.")
