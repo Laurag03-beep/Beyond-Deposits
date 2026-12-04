@@ -1,4 +1,8 @@
 """Beyond Deposits: volatility-targeting portfolio for Portuguese households."""
+import os
+import time
+import urllib.error
+
 import numpy as np
 import pandas as pd
 import yfinance as yf
@@ -12,6 +16,8 @@ NAMES = {EQUITY: "Global equities (MSCI World ETF)", CASH: "Euro cash (€STR ET
 ECB_API = "https://data-api.ecb.europa.eu/service/data"
 DEPOSIT_SERIES = ("MIR", "M.PT.B.L22.F.R.A.2250.EUR.N")  # new household term deposits up to 1 year, % p.a.
 HICP_SERIES = ("ICP", "M.PT.N.000000.4.INX")             # harmonised consumer price index
+
+CACHE_DIR = "data_cache"  # last successful ECB download, used if the API is down
 
 # Sample (data before 2011 only feeds the first volatility estimate)
 DATA_START = "2009-10-01"
@@ -35,10 +41,24 @@ def download_prices(start=DATA_START, end=BACKTEST_END):
     return px[[EQUITY, CASH]].sort_index().ffill(limit=5)
 
 
-def ecb_series(flow, key, start="2005-01"):
-    """Monthly ECB series indexed by month-end."""
+def ecb_series(flow, key, start="2005-01", tries=5):
+    """Monthly ECB series indexed by month-end. If the ECB API is busy (e.g. HTTP 503) it retries,
+    and if it stays unavailable it uses the copy saved in data_cache/ by the last successful download."""
     url = f"{ECB_API}/{flow}/{key}?format=csvdata&startPeriod={start}"
-    df = pd.read_csv(url, usecols=["TIME_PERIOD", "OBS_VALUE"])
+    cache = f"{CACHE_DIR}/{flow}_{key}.csv"
+    for attempt in range(1, tries + 1):
+        try:
+            df = pd.read_csv(url, usecols=["TIME_PERIOD", "OBS_VALUE"])
+            os.makedirs(CACHE_DIR, exist_ok=True)
+            df.to_csv(cache, index=False)
+            break
+        except (urllib.error.HTTPError, urllib.error.URLError):
+            if attempt < tries:
+                time.sleep(5 * attempt)
+    else:
+        if not os.path.exists(cache):
+            raise RuntimeError(f"The ECB Data Portal is temporarily unavailable ({flow}). Please reload in a few minutes.")
+        df = pd.read_csv(cache)
     idx = pd.to_datetime(df["TIME_PERIOD"]) + pd.offsets.MonthEnd(0)
     return pd.Series(df["OBS_VALUE"].astype(float).values, index=idx).sort_index()
 
